@@ -1,0 +1,80 @@
+# ---------------------------------------------------------------------------
+# Oil-spill inspection demo — configuration
+# The model file is NOT set here: pass it with  --model /path/to/model.pt
+# ---------------------------------------------------------------------------
+
+source:
+  type: oak            # oak | webcam | video
+  path: 0              # webcam index (0, 1, ...) or path to a video file
+  width: 640
+  height: 360
+  fps: 15
+  use_depth: true      # OAK-D Lite stereo depth aligned to the RGB image
+
+detector:
+  backend: auto        # auto | yolo | frcnn  (auto reads the model file)
+
+  yolo:                # used for Ultralytics models (e.g. yolo_best.pt)
+    score_threshold: 0.70  # only boxes with confidence >= this are used (override: --conf, live: + / -)
+    target_labels: [0] # YOLO class ids that trigger the descent (0-based, check the printed class list);
+                       # every other class (e.g. non-oil spill) is still detected and drawn in green
+    grayscale_input: false
+    imgsz: 640
+    device: auto       # auto | cpu | cuda
+
+  frcnn:               # used for torchvision Faster R-CNN models (e.g. frcnn_best.pt)
+    arch: resnet50_fpn # resnet50_fpn | resnet50_fpn_v2 | mobilenet_v3_large_fpn (state_dict files only)
+    num_classes: auto  # read from the weights (background + oil spill + non-oil spill = 3)
+    class_names: [oil_spill, non_oil_spill]  # names for labels 1, 2, ... (same order as training)
+    target_labels: [1] # label(s) that trigger the descent; other labels are detected and drawn in green
+    score_threshold: 0.70  # only boxes with confidence >= this are used (override: --conf, live: + / -)
+    grayscale_input: true
+    min_size: 480
+    max_size: 640
+    device: auto
+
+controller:
+  hover_thrust: 0.30       # normalised motor command (0..1) that represents "hovering"
+  min_thrust: 0.15         # never command below this while running
+  confirm_time_s: 6.0      # detection must persist this long before descent starts
+  dropout_grace_s: 0.8     # short detection gaps tolerated while confirming
+  lost_timeout_s: 2.0      # spill lost for this long during descent -> climb back
+  slew_rate_per_s: 0.10    # maximum change of thrust per second (smooth ramps)
+  inspect_distance_m: 0.40 # depth mode: stop descending at this camera-to-spill distance
+  depth_gain_per_m: 0.20   # depth mode: thrust reduction per metre of distance error
+  max_depth_error_m: 1.0
+  target_area_frac: 0.35   # no-depth mode: stop descending when the box fills this fraction of the image
+  area_gain: 0.40          # no-depth mode: thrust reduction per unit of area error
+  inspect_hold_s: 5.0      # time spent "inspecting" at the target height
+  cooldown_s: 10.0         # ignore detections for this long after an inspection
+  enable_lean: true        # differential thrust: lean the frame towards the spill
+  lean_gain: 0.05          # maximum per-motor thrust offset used for leaning
+  image_top_is_front: true # camera mounting: top of the image points to the nose
+  mirror_x: false          # set true if left/right appear swapped
+
+vehicle:
+  motor_count: 6
+  # PX4 "Generic Hexarotor X" motor positions (x forward, y right), from QGC Actuators page
+  motor_xy:
+    - [0.00,  1.64]   # Motor 1
+    - [0.00, -1.64]   # Motor 2
+    - [1.41, -0.82]   # Motor 3
+    - [-1.41, 0.82]   # Motor 4
+    - [1.41,  0.82]   # Motor 5
+    - [-1.41, -0.82]  # Motor 6
+
+px4:
+  url: /dev/ttyACM0        # USB: /dev/ttyACM0 | telemetry: /dev/ttyUSB0 | SITL/router: udpin:0.0.0.0:14550
+  baud: 57600
+  command_timeout_s: 1.0   # motors stop by themselves this long after the last command (fail-safe)
+  send_rate_hz: 10
+  beep_on_events: true
+  descent_beep: true          # continuous buzzer tone for as long as thrust is reduced (descent + ramp back)
+  descent_tone: "MLT60L4O6C"  # PX4 tune: legato, tempo 60, quarter note (1 s), octave 6 C (~2 kHz, loud on piezo)
+  descent_beep_refresh_s: 0.5 # re-send interval; must be shorter than the note length to avoid gaps
+
+output:
+  show_window: true        # live dashboard: camera feed (left) + thrust-per-motor graph (right)
+  plot_window_s: 20        # seconds of history shown on the graph
+  record_video: logs/run.mp4   # save the dashboard as a video for the report; "" to disable
+  log_csv: logs/run.csv
